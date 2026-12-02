@@ -1,0 +1,46 @@
+# SKYQUAKE X backend image.
+#
+# Build context is the project root:
+#   docker build -f infrastructure/Dockerfile.backend -t skyquake-backend .
+#
+# The image includes the PostgreSQL driver (psycopg) so the same application
+# code can run against the compose-provided PostGIS database. The bundled
+# local runtime uses SQLite and does not need the driver.
+FROM python:3.12-slim AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# Build tools are needed only for some scientific wheels on slim images;
+# install them first and remove them in the same layer.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential gfortran curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt ./
+RUN pip install --upgrade pip && pip install -r requirements.txt && pip install "psycopg[binary]>=3.2,<4"
+
+COPY backend ./backend
+COPY machine_learning ./machine_learning
+COPY scientific_engine ./scientific_engine
+COPY simulation_engine ./simulation_engine
+COPY data_connectors ./data_connectors
+COPY migrations ./migrations
+COPY alembic.ini ./
+COPY datasets ./datasets
+
+# Persistent application data (SQLite fallback, waveform files, reports).
+RUN mkdir -p /app/data/observations /app/data/reports
+VOLUME ["/app/data"]
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8000/api/system/health || exit 1
+
+# Apply migrations, then start the API. The API also creates tables at startup
+# as a local convenience; alembic upgrade head keeps the history authoritative.
+CMD ["sh", "-c", "alembic upgrade head && uvicorn backend.main:app --host 0.0.0.0 --port 8000"]

@@ -1,0 +1,65 @@
+# SKYQUAKE X deployment stack: FastAPI backend, PostGIS database, nginx-served
+# frontend. Local development does not require Docker (SQLite + Vite dev
+# server); this file is provided for deployment.
+#
+# Usage:
+#   cd infrastructure
+#   cp .env.example .env   (edit the secret)
+#   docker compose up --build
+#
+# Verification status: Docker was NOT available on the development machine, so
+# this stack is provided and reviewed but has not been executed end to end.
+
+name: skyquake
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-skyquake}
+      POSTGRES_USER: ${POSTGRES_USER:-skyquake}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-skyquake}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-skyquake} -d ${POSTGRES_DB:-skyquake}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ..
+      dockerfile: infrastructure/Dockerfile.backend
+    environment:
+      DATABASE_URL: ${SKYQUAKE_DATABASE_URL:-postgresql+psycopg://skyquake:skyquake@postgres:5432/skyquake}
+      DATA_DIR: /app/data
+      ENVIRONMENT: ${SKYQUAKE_ENVIRONMENT:-production}
+      AUTO_SEED: ${SKYQUAKE_AUTO_SEED:-true}
+      LOG_LEVEL: ${SKYQUAKE_LOG_LEVEL:-INFO}
+      SECRET_KEY: ${SKYQUAKE_SECRET_KEY:-}
+      AUTH_REQUIRED: ${SKYQUAKE_AUTH_REQUIRED:-false}
+    volumes:
+      - backend_data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: infrastructure/Dockerfile.frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  backend_data:

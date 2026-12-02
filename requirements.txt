@@ -1,0 +1,24 @@
+# SKYQUAKE X backend dependencies.
+# Versions verified against the local development environment
+# (Python 3.12.10, Windows x64). PostgreSQL support uses the same stack;
+# no psycopg driver is required for the bundled SQLite runtime.
+fastapi==0.162.2
+uvicorn[standard]==0.54.0
+starlette==1.10.0
+sqlalchemy==2.1.8
+alembic==1.20.1
+pydantic==2.14.3
+pydantic-settings==2.16.2
+numpy==2.5.4
+scipy==1.18.1
+pandas==3.1.1
+scikit-learn==1.9.1
+obspy==1.5.1
+reportlab==5.1.0
+httpx==0.28.1
+psutil==7.2.2
+openpyxl==3.1.5
+python-multipart==0.0.33
+
+# Test suite
+pytest==9.2.0
